@@ -115,7 +115,8 @@ TEST_F(ValueExprSortTest, bareMultiValuedIntSortsByFirstValue) {
   helper.index(flatdoc("id_s", "a", "values_is", vec_i(9, 4)), UpdateMessage::NO_COMMIT);
   helper.index(flatdoc("id_s", "b", "values_is", vec_i(8, 7)), UpdateMessage::NO_COMMIT);
   helper.index(flatdoc("id_s", "c", "values_is", vec_i(1, 20)), UpdateMessage::NO_COMMIT);
-  helper.index(flatdoc("id_s", "d"), UpdateMessage::COMMIT);
+  helper.index(flatdoc("id_s", "d"), UpdateMessage::NO_COMMIT);
+  helper.index(flatdoc("id_s", "e", "other_is", vec_i(5, 6, 30)), UpdateMessage::COMMIT);
 
   auto run = [&](std::string_view expression, qb::SortDir direction) {
     auto req = localReq(luxirNode->getSearchEngine());
@@ -127,12 +128,18 @@ TEST_F(ValueExprSortTest, bareMultiValuedIntSortsByFirstValue) {
     return ids(*req);
   };
 
-  // First values: a=9, b=8, c=1; d missing sorts last both directions.
-  EXPECT_EQ((std::vector<std::string>{"c", "b", "a", "d"}), run("values_is", qb::ASC));
-  EXPECT_EQ((std::vector<std::string>{"a", "b", "c", "d"}), run("values_is", qb::DESC));
+  // First values: a=9, b=8, c=1; d and e missing sort last both directions.
+  EXPECT_EQ((std::vector<std::string>{"c", "b", "a", "d", "e"}), run("values_is", qb::ASC));
+  EXPECT_EQ((std::vector<std::string>{"a", "b", "c", "d", "e"}), run("values_is", qb::DESC));
   // Explicit reducers see every value: mins a=4, b=7, c=1; maxes a=9, b=8, c=20.
-  EXPECT_EQ((std::vector<std::string>{"c", "a", "b", "d"}), run("min(values_is)", qb::ASC));
-  EXPECT_EQ((std::vector<std::string>{"c", "a", "b", "d"}), run("max(values_is)", qb::DESC));
+  EXPECT_EQ((std::vector<std::string>{"c", "a", "b", "d", "e"}), run("min(values_is)", qb::ASC));
+  EXPECT_EQ((std::vector<std::string>{"c", "a", "b", "d", "e"}), run("max(values_is)", qb::DESC));
+  // def() falls back to the whole second array for a doc lacking the first:
+  // e reduces over other_is (min 5, max 30); d lacks both and stays missing.
+  EXPECT_EQ((std::vector<std::string>{"c", "a", "e", "b", "d"}),
+            run("min(def(values_is,other_is))", qb::ASC));
+  EXPECT_EQ((std::vector<std::string>{"e", "c", "a", "b", "d"}),
+            run("max(def(values_is,other_is))", qb::DESC));
 }
 
 TEST_F(ValueExprSortTest, multiSortFallsThroughToSegmentDocOrder) {
