@@ -588,7 +588,8 @@ ValueResult evalFunctionElement(BoundValueProgram& program, const ValueNode& nod
                                 const ValueArrayRef& array, int64_t index) {
   auto operand = [&](uint32_t child) {
     ValueResult value = program.evalNode(child, array.docid, array.score);
-    return valueArray(value.type) ? program.evalArrayElement(value.array, index) : value;
+    return value.valid && valueArray(value.type) ? program.evalArrayElement(value.array, index)
+                                                 : value;
   };
   ValueResult first = operand(node.children[0]);
   if (node.opcode == ValueOpcode::DEF) {
